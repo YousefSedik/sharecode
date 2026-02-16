@@ -1,7 +1,7 @@
 from fastapi import WebSocket
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
+from sqlalchemy import select
 from models import File as FileModel
 from collections import defaultdict
 
@@ -153,39 +153,63 @@ class ConnectionManager:
         self, project_id: UUID, websocket: WebSocket, data: dict, sender=None
     ):
         file_name = data.get("file_name")
+        patch = data.get("patch")
         new_content = data.get("content")
         timestamp = data.get("timestamp")
-        # Check if the new content is too long (more than 3000 characters)
-        if len(new_content) > 3000:
+        files = self.project_data.get(project_id)
+        if patch:
+            # --- Automerge CRDT patch handling ---
+            import automerge
+            for file in files:
+                if file["name"] == file_name:
+                    # If we don't have a CRDT doc yet, create it from text
+                    if "crdt" not in file:
+                        doc = automerge.Document()
+                        doc["content"] = automerge.Text()
+                        if file["text"]:
+                            doc["content"].insert(0, file["text"])
+                        file["crdt"] = doc.save()
+                    else:
+                        doc = automerge.Document.load(file["crdt"])
+                    # Apply patch (list of byte arrays)
+                    for p in patch:
+                        doc.apply_changes(bytes(p))
+                    file["crdt"] = doc.save()
+                    file["text"] = str(doc["content"])
+                    break
+            # Broadcast patch to all clients
+            message = {
+                "type": "file-update",
+                "file_name": file_name,
+                "patch": patch,
+                "timestamp": timestamp,
+            }
+            await self.broadcast(project_id, message, sender)
+            return
+        # --- Fallback: old content-based update ---
+        if new_content and len(new_content) > 3000:
             message = {
                 "type": "file-update-error",
                 "file_name": file_name,
                 "error": "File content is too long (max 3000 characters)",
                 "timestamp": timestamp,
             }
-
             await self.broadcast(project_id, message, sender, send_to_all=True)
             return
-        # Update the file content in the project data
-        files = self.project_data.get(project_id)
         for file in files:
             if file["name"] == file_name:
                 if (
                     timestamp and timestamp > file["timestamp"]
-                ) or not timestamp:  # Only update if the new change is more recent
+                ) or not timestamp:
                     file["text"] = new_content
                     file["timestamp"] = timestamp
-
                 break
-
-        # Broadcast the update to all connected clients
         message = {
             "type": "file-update",
             "file_name": file_name,
             "content": new_content,
             "timestamp": timestamp,
         }
-
         await self.broadcast(project_id, message, sender)
 
     async def handle_save(self, project_id: UUID, session: AsyncSession):

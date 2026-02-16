@@ -1,74 +1,87 @@
-from sqlalchemy import CheckConstraint, UniqueConstraint
-from sqlmodel import Field, SQLModel
-from typing import Optional
-from sqlmodel import Relationship
+from __future__ import annotations
+
 from datetime import datetime
+from typing import Optional
 from uuid import UUID, uuid4
 
-class User(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
-    username: str = Field(index=True, unique=True, nullable=False)
-    first_name: str
-    last_name: str
-    password: str
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-    # Relationships
-    owned_projects: list["Project"] = Relationship(
-        back_populates="owner", cascade_delete=True
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "user"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    first_name: Mapped[str] = mapped_column(String, nullable=False)
+    last_name: Mapped[str] = mapped_column(String, nullable=False)
+    password: Mapped[str] = mapped_column(String, nullable=False)
+
+    owned_projects: Mapped[list[Project]] = relationship(
+        back_populates="owner",
+        cascade="all, delete-orphan",
     )
-    project_access: list["ProjectAccess"] = Relationship(
-        back_populates="user", cascade_delete=True
+    project_access: Mapped[list[ProjectAccess]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.username
 
 
-class Project(SQLModel, table=True):
-    id: UUID = Field(default_factory=uuid4, primary_key=True)
-    owner_id: int = Field(foreign_key="user.id", nullable=False)
-    name: str
-    description: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+class Project(Base):
+    __tablename__ = "project"
 
-    # Relationships
-    owner: User = Relationship(back_populates="owned_projects")
-    files: list["File"] = Relationship(back_populates="project", cascade_delete=True)
-    access_list: list["ProjectAccess"] = Relationship(
-        back_populates="project", cascade_delete=True
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    owner: Mapped[User] = relationship(back_populates="owned_projects")
+    files: Mapped[list[File]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    access_list: Mapped[list[ProjectAccess]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
     )
 
 
-class ProjectAccess(SQLModel, table=True):
-    id: UUID = Field(default_factory=uuid4, primary_key=True)
-    user_id: int = Field(
-        foreign_key="user.id", nullable=False
-    )  
-    project_id: UUID = Field(foreign_key="project.id", nullable=False)
-    type: str  # "VIEW" or "FULL_ACCESS"
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    # user_id and project_id are unique together
+class ProjectAccess(Base):
+    __tablename__ = "projectaccess"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("project.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     __table_args__ = (
         CheckConstraint("type IN ('VIEW', 'FULL_ACCESS')"),
         UniqueConstraint("user_id", "project_id", name="unique_user_project"),
     )
 
-    # Relationships
-    user: "User" = Relationship(
-        back_populates="project_access"
-    )  # noqa: F821
-    project: "Project" = Relationship(back_populates="access_list")
+    user: Mapped[User] = relationship(back_populates="project_access")
+    project: Mapped[Project] = relationship(back_populates="access_list")
 
 
-class File(SQLModel, table=True):
-    id: UUID = Field(default_factory=uuid4, primary_key=True)
-    project_id: UUID = Field(foreign_key="project.id", nullable=False)
-    name: str
-    text: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+class File(Base):
+    __tablename__ = "file"
 
-    # Relationships
-    project: Project = Relationship(back_populates="files")
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("project.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    text: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="files")

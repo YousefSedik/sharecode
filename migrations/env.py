@@ -3,13 +3,12 @@ from logging.config import fileConfig
 from sqlalchemy import engine_from_config
 from dotenv import load_dotenv
 from sqlalchemy import pool
-from sqlmodel import SQLModel
 from alembic import context
 from pathlib import Path
 import os
 
 # import models
-from models.models import User, Project, ProjectAccess, File
+from models.models import Base, User, Project, ProjectAccess, File
 from db import build_pg_url_for_alembic
 load_dotenv()
 
@@ -26,7 +25,7 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = SQLModel.metadata
+target_metadata = Base.metadata
 
 
 config.set_main_option("sqlalchemy.url", build_pg_url_for_alembic())

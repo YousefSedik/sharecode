@@ -1,5 +1,5 @@
 from jwt import decode as jwt_decode, ExpiredSignatureError, InvalidTokenError
-from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import Depends, status, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
@@ -8,7 +8,7 @@ from apps.auth_app.schemas import TokenData
 from jose import JWTError, jwt
 from dotenv import load_dotenv
 from models import User
-from sqlmodel import select
+from sqlalchemy import select
 import os
 from db import get_session
 load_dotenv()
@@ -92,10 +92,10 @@ async def create_user(session: AsyncSession, user_data):
         error_list.append("Username must contain at least one letter")
 
     # Check if username exists
-    username_query = await session.exec(
+    username_query = await session.execute(
         select(User).where(User.username == user_data.username.lower())
     )
-    existing_username = username_query.one_or_none()
+    existing_username = username_query.scalars().one_or_none()
     if existing_username:
         error_list.append("Username already exists")
     

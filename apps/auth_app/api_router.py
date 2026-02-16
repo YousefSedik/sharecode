@@ -15,7 +15,7 @@ from datetime import timedelta
 from fastapi import Response
 from db import get_session
 from models import User
-from sqlalchemy.sql import select
+from sqlalchemy import select
 load_dotenv()
 router = APIRouter()
 

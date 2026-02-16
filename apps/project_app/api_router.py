@@ -4,7 +4,7 @@ from apps.auth_app.utils import get_current_user
 from db import get_session
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
+from sqlalchemy import select
 from models import Project, User, ProjectAccess
 from .schemas import (
     CreateProject,
@@ -120,7 +120,11 @@ async def update_project(
                 project.description = access.description
                 await session.commit()
                 await session.refresh(project)
-            return project.model_dump(exclude=["owner_id", "created_at", "updated_at"])
+            return {
+                "id": project.id,
+                "name": project.name,
+                "description": project.description,
+            }
         else:
             raise HTTPException(status_code=403, detail="Forbidden")
     else:
@@ -239,7 +243,13 @@ async def grant_access(
         raise HTTPException(status_code=400, detail="Access already granted")
 
     await session.refresh(project_access)
-    return project_access.model_dump()
+    return {
+        "id": project_access.id,
+        "user_id": project_access.user_id,
+        "project_id": project_access.project_id,
+        "type": project_access.type,
+        "created_at": project_access.created_at,
+    }
 
 
 @router.delete("/project/{project_id}/access/{access_id}")
