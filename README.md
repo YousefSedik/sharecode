@@ -24,8 +24,9 @@ Share Code is a collaborative code-sharing platform built with FastAPI, supporti
 
 ### Prerequisites
 
-- Python 3.9+
+- Python 3.12+
 - PostgreSQL database
+- `uv`
 
 ### Installation
 
@@ -37,7 +38,7 @@ Share Code is a collaborative code-sharing platform built with FastAPI, supporti
 
 2. **Install dependencies:**
    ```bash
-   pip install -r requirements.txt
+  uv sync
    ```
 
 3. **Set up environment variables:**
@@ -50,12 +51,12 @@ Share Code is a collaborative code-sharing platform built with FastAPI, supporti
 
 4. **Run database migrations:**
    ```bash
-   alembic upgrade head
+  uv run alembic upgrade head
    ```
 
 5. **Start the server:**
    ```bash
-   uvicorn main:app --reload
+  uv run uvicorn main:app --reload
    ```
 
 6. **Access the app:**
@@ -79,14 +80,15 @@ sharecode/
     file_app/         # File management logic and routes
     project_app/      # Project management logic and routes
     _websocket_app/   # Websocket endpoints and utilities
-  models/             # SQLModel data models
-  static/             # Static assets (CSS, JS)
-  templates/          # Jinja2 HTML templates
-  main.py             # FastAPI entrypoint
-  db.py               # Database session and engine
-  utils/              # Utility modules (e.g., ConnectionManager)
-  requirements.txt    # Python dependencies
-  alembic.ini         # Alembic config for migrations
+  models/              # SQLModel data models
+  static/              # Static assets (CSS, JS)
+  templates/           # Jinja2 HTML templates
+  main.py              # FastAPI entrypoint
+  db.py                # Database session and engine
+  utils/               # Utility modules (e.g., ConnectionManager)
+  pyproject.toml       # Project metadata and dependencies
+  uv.lock              # Locked dependency resolution for uv
+  alembic.ini          # Alembic config for migrations
 ```
 
 ## API Overview

@@ -1,0 +1,73 @@
+services:
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: sharecode-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes
+        fi
+    volumes:
+      - redis_data:/data
+    networks:
+      - sharecode-network
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$REDIS_PASSWORD" ]; then
+            redis-cli -a "$REDIS_PASSWORD" ping
+          else
+            redis-cli ping
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sharecode-app
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      # Database Configuration (Local PostgreSQL)
+      POSTGRES_USER: ${POSTGRES_USER:-sharecode_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharecode_password}
+      POSTGRES_SERVER: ${POSTGRES_SERVER:-localhost}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-sharecode_db}
+      
+      # Redis Configuration
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      
+      # Application Configuration
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - .:/app
+    networks:
+      - sharecode-network
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  sharecode-network:
+    driver: bridge
