@@ -1,0 +1,79 @@
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Using a common sans-serif font for UI */
+        }
+
+        .CodeMirror {
+            height: 100%;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            background-color: #1f2937;
+            overflow: auto;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #111827;
+            /* Darker track */
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            /* Gray thumb */
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+            /* Lighter gray on hover */
+        }
+
+        /* Sidebar specific transition */
+        #sidebar {
+            transition: transform 0.3s ease-in-out;
+        }
+
+        .sidebar-hidden {
+            transform: translateX(-100%);
+        }
+
+        /* Subtle button focus rings */
+        button:focus,
+        input:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.5);
+            /* Subtle purple focus ring */
+        }
+
+        /* Line Limit Notification Placeholder - initially hidden */
+        #line-limit-notification {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #ef4444;
+            /* Red */
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            z-index: 50;
+            /* Ensure it's above the editor */
+            display: none;
+            /* Initially hidden */
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        #editor-wrapper {
+            flex: 1;
+            position: relative;
+            background-color: #1f2937;
+            min-height: 0; /* Important for flex child scrolling */
+            display: flex;
+            flex-direction: column;
+        }
