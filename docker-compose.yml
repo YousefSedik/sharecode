@@ -1,24 +1,4 @@
 services:
-  # PostgreSQL Database
-  postgres:
-    image: postgres:16-alpine
-    container_name: sharecode-postgres
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-sharecode_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharecode_password}
-      POSTGRES_DB: ${POSTGRES_DATABASE:-sharecode_db}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - sharecode-network
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U ${POSTGRES_USER:-sharecode_user} -d ${POSTGRES_DATABASE:-sharecode_db}
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   # Redis Cache
   redis:
     image: redis:7-alpine
@@ -57,16 +37,11 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: sharecode-app
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
     environment:
-      # Database Configuration (Docker PostgreSQL service)
+      # Database Configuration (local host PostgreSQL)
       POSTGRES_USER: ${POSTGRES_USER:-sharecode_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharecode_password}
-      POSTGRES_SERVER: postgres
+      POSTGRES_SERVER: host.docker.internal
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:-sharecode_db}
       
@@ -81,13 +56,14 @@ services:
       - "${APP_PORT:-8000}:8000"
     volumes:
       - .:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - sharecode-network
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     restart: unless-stopped
 
 volumes:
-  postgres_data:
   redis_data:
 
 networks:

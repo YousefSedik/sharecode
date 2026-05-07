@@ -2,7 +2,7 @@ from fastapi.routing import APIRouter
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-templates = Jinja2Templates(directory="templates/file")
+templates = Jinja2Templates(directory="templates/browse-project")
 router = APIRouter()
 
 

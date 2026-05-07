@@ -76,7 +76,7 @@ class FileManager:
 
     async def handle_save(self, project_id: UUID, session: AsyncSession):
         # get project files
-        files = self.file_manager.project_data.get(project_id)
+        files = self.project_data.get(project_id)
         files_objects = await session.execute(
             select(FileModel).where(FileModel.project_id == project_id)
         )
