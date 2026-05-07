@@ -4,7 +4,7 @@
 
 echo "🛑 Stopping ShareCode Docker containers..."
 
-docker-compose down -v
+docker compose down -v
 
 echo "✅ All containers stopped and volumes removed."
 echo ""

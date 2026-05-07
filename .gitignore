@@ -4,3 +4,4 @@ __pycache__
 *.pyc
 run.ps1
 .pytest_cache
+.env.docker

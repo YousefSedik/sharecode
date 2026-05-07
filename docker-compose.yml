@@ -1,4 +1,24 @@
 services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: sharecode-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sharecode_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharecode_password}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-sharecode_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - sharecode-network
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-sharecode_user} -d ${POSTGRES_DATABASE:-sharecode_db}
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Redis Cache
   redis:
     image: redis:7-alpine
@@ -38,13 +58,15 @@ services:
       dockerfile: Dockerfile
     container_name: sharecode-app
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
-      # Database Configuration (Local PostgreSQL)
+      # Database Configuration (Docker PostgreSQL service)
       POSTGRES_USER: ${POSTGRES_USER:-sharecode_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharecode_password}
-      POSTGRES_SERVER: ${POSTGRES_SERVER:-localhost}
+      POSTGRES_SERVER: postgres
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:-sharecode_db}
       
