@@ -10,28 +10,17 @@ load_dotenv()
 
 
 def build_pg_url_for_alembic() -> str:
-    username = os.environ.get("POSTGRES_USER")
-    password = os.environ.get("POSTGRES_PASSWORD")
-    server = os.environ.get("POSTGRES_SERVER")
-    db = os.environ.get("POSTGRES_DATABASE")
-    port = os.environ.get("POSTGRES_PORT")
-    if all([username, password, server, db, port]):
-        return f"postgresql://{username}:{password}@{server}:{port}/{db}"
-    else:
-        raise Exception("Missing environment variables")
+    direct_url = os.environ.get("DATABASE_URL")
+    if direct_url:
+        return direct_url.replace("+asyncpg", "")
+    raise Exception("Missing DATABASE_URL environment variable")
 
 
 def build_pg_url_for_sql() -> str:
-    username = os.environ.get("POSTGRES_USER")
-    password = os.environ.get("POSTGRES_PASSWORD")
-    server = os.environ.get("POSTGRES_SERVER")
-    db = os.environ.get("POSTGRES_DATABASE")
-    port = os.environ.get("POSTGRES_PORT")
-    print(username, password, server, db, port)
-    if all([username, password, server, db, port]):
-        return f"postgresql+asyncpg://{username}:{password}@{server}:{port}/{db}"
-    else:
-        raise Exception("Missing environment variables")
+    direct_url = os.environ.get("DATABASE_URL")
+    if direct_url:
+        return direct_url
+    raise Exception("Missing DATABASE_URL environment variable")
 
 
 DATABASE_URL = build_pg_url_for_sql()
