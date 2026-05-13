@@ -33,12 +33,40 @@
 
             <div class="input-group">
                 <label for="password1">Password</label>
-                <input type="password" id="password1" placeholder="Create a password" required />
+                <div class="password-field">
+                    <input type="password" id="password1" placeholder="Create a password" required />
+                    <button type="button" class="password-toggle" data-target="password1" aria-label="Show password">
+                        <span class="sr-only">Show password</span>
+                        <svg class="icon icon-show" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        </svg>
+                        <svg class="icon icon-hide" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             <div class="input-group">
                 <label for="password2">Confirm Password</label>
-                <input type="password" id="password2" placeholder="Confirm your password" required />
+                <div class="password-field">
+                    <input type="password" id="password2" placeholder="Confirm your password" required />
+                    <button type="button" class="password-toggle" data-target="password2" aria-label="Show password">
+                        <span class="sr-only">Show password</span>
+                        <svg class="icon icon-show" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        </svg>
+                        <svg class="icon icon-hide" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                            <path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             <button type="submit" id="signupBtn" class="signup-btn">Sign Up</button>

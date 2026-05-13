@@ -1,3 +1,31 @@
+    function setupPasswordToggles() {
+      const toggles = document.querySelectorAll('.password-toggle');
+
+      toggles.forEach((toggle) => {
+        toggle.addEventListener('click', () => {
+          const targetId = toggle.getAttribute('data-target');
+          const input = document.getElementById(targetId);
+
+          if (!input) {
+            return;
+          }
+
+          const isHidden = input.type === 'password';
+          const srText = toggle.querySelector('.sr-only');
+
+          input.type = isHidden ? 'text' : 'password';
+          toggle.classList.toggle('is-visible', isHidden);
+          toggle.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+
+          if (srText) {
+            srText.textContent = isHidden ? 'Hide password' : 'Show password';
+          }
+        });
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', setupPasswordToggles);
+
     async function login(event) {
       event.preventDefault();
 
