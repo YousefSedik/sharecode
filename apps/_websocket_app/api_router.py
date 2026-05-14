@@ -49,6 +49,27 @@ async def websocket_endpoint(
                     send_to_all
                 )
 
+            elif type == "crdt-change":
+                file_name = obj.get("file_name")
+                changes = obj.get("changes") or []
+                changes_format = obj.get("changes_format")
+                if file_name:
+                    manager.file_manager.append_crdt_changes(
+                        project_id, file_name, changes, changes_format
+                    )
+                await manager.broadcast(project_id, obj, username)
+
+            elif type == "crdt-init":
+                for file in obj.get("files") or []:
+                    file_name = file.get("file_name")
+                    changes = file.get("changes") or []
+                    changes_format = file.get("changes_format")
+                    if not file_name:
+                        continue
+                    manager.file_manager.set_crdt_changes_if_empty(
+                        project_id, file_name, changes, changes_format
+                    )
+
             elif type == "file-rename":
                 await manager.file_manager.handle_file_rename(
                     project_id, websocket, obj, username

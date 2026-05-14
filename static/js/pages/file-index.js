@@ -3,6 +3,10 @@ let userMode = null; // 'edit' or 'view'
 let files = {}; // { "filename.ext": "content" }
 let activeFile = null;
 let users = new Set();
+let automergeDocs = {}; // { "filename.ext": Automerge.Doc }
+let isApplyingRemote = false;
+let pendingWsMessages = [];
+const supportsBinaryChanges = typeof Automerge !== "undefined" && typeof Automerge.encodeChange === "function";
 const MAX_CHARS = 3000; // Maximum chars allowed
 let lineLimitNotificationTimeout = null; // Timeout for hiding notification
 
@@ -17,7 +21,6 @@ const saveProjectButton = document.getElementById("save-project");
 const activeFileNameElement = document.getElementById("file-name");
 const activeFileTypeBadge = document.getElementById("file-type");
 const activeFileIconElement = document.getElementById("file-icon");
-const lineCountDisplay = document.getElementById('line-count-display');
 const lineLimitNotificationElement = document.getElementById('line-limit-notification');
 const codeTextArea = document.getElementById("code-editor");
 const editorActions = document.querySelector('.editor-actions'); // Container for editor buttons
@@ -67,6 +70,156 @@ const codeEditor = CodeMirror.fromTextArea(codeTextArea, {
 
 // --- Functions ---
 
+function bytesToBase64(bytes) {
+    if (bytes instanceof ArrayBuffer) {
+        bytes = new Uint8Array(bytes);
+    }
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+}
+
+function normalizeChangeBytes(change) {
+    if (!change) {
+        return null;
+    }
+    if (change instanceof Uint8Array) {
+        return change;
+    }
+    if (change instanceof ArrayBuffer) {
+        return new Uint8Array(change);
+    }
+    if (typeof Automerge !== "undefined" && typeof Automerge.encodeChange === "function") {
+        return Automerge.encodeChange(change);
+    }
+    return null;
+}
+
+function base64ToBytes(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+function createDocWithContent(content) {
+    let doc = Automerge.init();
+    doc = Automerge.change(doc, d => {
+        d.text = new Automerge.Text();
+        if (content) {
+            d.text.insertAt(0, ...content.split(""));
+        }
+    });
+    return doc;
+}
+
+function getDocText(fileName) {
+    const doc = automergeDocs[fileName];
+    if (!doc || !doc.text) {
+        return null;
+    }
+    return doc.text.toString();
+}
+
+function ensureDoc(fileName, contentFallback = "") {
+    if (!automergeDocs[fileName]) {
+        automergeDocs[fileName] = createDocWithContent(contentFallback);
+    }
+    return automergeDocs[fileName];
+}
+
+function createDocFromChanges(changes) {
+    let doc = Automerge.init();
+    const binaryChanges = [];
+    const jsonChanges = [];
+
+    (changes || []).forEach(change => {
+        if (typeof change === "string") {
+            if (supportsBinaryChanges) {
+                binaryChanges.push(base64ToBytes(change));
+            }
+            return;
+        }
+        if (change instanceof Uint8Array || change instanceof ArrayBuffer) {
+            if (supportsBinaryChanges) {
+                binaryChanges.push(change instanceof Uint8Array ? change : new Uint8Array(change));
+            }
+            return;
+        }
+        if (typeof change === "object" && change !== null) {
+            jsonChanges.push(change);
+        }
+    });
+
+    if (supportsBinaryChanges && binaryChanges.length > 0) {
+        doc = Automerge.applyChanges(doc, binaryChanges);
+    }
+    if (!supportsBinaryChanges && jsonChanges.length > 0) {
+        doc = Automerge.applyChanges(doc, jsonChanges);
+    }
+    return doc;
+}
+
+function getDiffSummary(beforeText, afterText, contextSize = 20) {
+    if (beforeText === afterText) {
+        return { changed: false };
+    }
+    const minLength = Math.min(beforeText.length, afterText.length);
+    let firstDiff = 0;
+    while (firstDiff < minLength && beforeText[firstDiff] === afterText[firstDiff]) {
+        firstDiff += 1;
+    }
+    const beforeStart = Math.max(0, firstDiff - contextSize);
+    const beforeEnd = Math.min(beforeText.length, firstDiff + contextSize);
+    const afterStart = Math.max(0, firstDiff - contextSize);
+    const afterEnd = Math.min(afterText.length, firstDiff + contextSize);
+
+    return {
+        changed: true,
+        firstDiff,
+        beforeSnippet: beforeText.slice(beforeStart, beforeEnd),
+        afterSnippet: afterText.slice(afterStart, afterEnd),
+    };
+}
+
+function applyRemoteChanges(fileName, changes) {
+    let doc = automergeDocs[fileName] || Automerge.init();
+    const binaryChanges = [];
+    const jsonChanges = [];
+
+    changes.forEach(change => {
+        if (typeof change === "string") {
+            if (supportsBinaryChanges) {
+                binaryChanges.push(base64ToBytes(change));
+            }
+            return;
+        }
+        if (change instanceof Uint8Array || change instanceof ArrayBuffer) {
+            if (supportsBinaryChanges) {
+                binaryChanges.push(change instanceof Uint8Array ? change : new Uint8Array(change));
+            }
+            return;
+        }
+        if (typeof change === "object" && change !== null) {
+            jsonChanges.push(change);
+        }
+    });
+
+    if (supportsBinaryChanges && binaryChanges.length > 0) {
+        doc = Automerge.applyChanges(doc, binaryChanges);
+    }
+    if (!supportsBinaryChanges && jsonChanges.length > 0) {
+        doc = Automerge.applyChanges(doc, jsonChanges);
+    }
+    automergeDocs[fileName] = doc;
+    files[fileName] = getDocText(fileName) || "";
+}
+
 // Get CodeMirror mode based on file extension
 function getFileMode(fileName) {
     if (!fileName) return "text/plain";
@@ -113,9 +266,6 @@ function updateEditorHeader(fileName) {
     activeFileTypeBadge.style.display = ext ? 'inline-block' : 'none'; // Hide if no extension
     activeFileIconElement.innerHTML = `<i class="${getFileIconClass(fileName)}"></i>`;
 
-    // Update line count display
-    const lineCount = codeEditor.lineCount();
-    lineCountDisplay.textContent = `Lines: ${lineCount} / ${MAX_CHARS}`;
 
 }
 
@@ -128,7 +278,7 @@ function loadFile(fileName) {
     activeFile = fileName;
     updateEditorHeader(fileName); // Update header info
 
-    const fileContent = files[fileName] || ""; // Ensure content is never undefined
+    const fileContent = getDocText(fileName) || files[fileName] || ""; // Ensure content is never undefined
     const currentCursor = codeEditor.getCursor(); // Save cursor position
 
     codeEditor.setValue(fileContent);
@@ -283,10 +433,21 @@ function sendWebSocketMessage(payload) {
     if (webSocket && webSocket.readyState === WebSocket.OPEN) {
         webSocket.send(JSON.stringify(payload));
     } else {
-        console.error("WebSocket is not open. Cannot send message:", payload);
-        // Optionally queue the message or show an error
-        showNotification("Connection error. Cannot send data.", "error");
+        pendingWsMessages.push(payload);
     }
+}
+
+function flushPendingWsMessages() {
+    if (!webSocket || webSocket.readyState !== WebSocket.OPEN) {
+        return;
+    }
+    if (pendingWsMessages.length === 0) {
+        return;
+    }
+    pendingWsMessages.forEach(payload => {
+        webSocket.send(JSON.stringify(payload));
+    });
+    pendingWsMessages = [];
 }
 
 // Handle incoming WebSocket messages
@@ -298,15 +459,65 @@ function handleWebSocketMessage(event) {
             case "init-files":
                 files = {}; // Reset local files
                 message.files.forEach(file => {
-                    files[file.name] = file.content || ""; // Ensure content is string
+                    files[file.name] = file.content || "";
                 });
                 updateFileListUI();
                 // Load first file automatically if needed (handled in updateFileListUI)
                 break;
 
+            case "crdt-init":
+                (message.files || []).forEach(file => {
+                    const fileName = file.file_name;
+                    const changes = file.changes || [];
+                    if (!fileName) {
+                        return;
+                    }
+                    if (changes.length > 0) {
+                        automergeDocs[fileName] = createDocFromChanges(changes);
+                        files[fileName] = getDocText(fileName) || files[fileName] || "";
+                        return;
+                    }
+
+                    if (!automergeDocs[fileName]) {
+                        const seededDoc = createDocWithContent(files[fileName] || "");
+                        automergeDocs[fileName] = seededDoc;
+                        const seededChanges = Automerge.getAllChanges(seededDoc) || [];
+                        if (seededChanges.length > 0) {
+                            const encodedChanges = supportsBinaryChanges
+                                ? seededChanges
+                                    .map(normalizeChangeBytes)
+                                    .filter(changeBytes => changeBytes && changeBytes.length > 0)
+                                    .map(bytesToBase64)
+                                : seededChanges;
+                            sendWebSocketMessage({
+                                type: "crdt-init",
+                                files: [
+                                    {
+                                        file_name: fileName,
+                                        changes: encodedChanges,
+                                        changes_format: supportsBinaryChanges ? "binary" : "json",
+                                    },
+                                ],
+                            });
+                        }
+                    }
+                });
+                updateFileListUI();
+                if (activeFile) {
+                    const latest = getDocText(activeFile);
+                    if (latest !== null) {
+                        isApplyingRemote = true;
+                        codeEditor.setValue(latest);
+                        isApplyingRemote = false;
+                        updateEditorHeader(activeFile);
+                    }
+                }
+                break;
+
             case "file-update":
                 if (files.hasOwnProperty(message.file_name)) {
                     files[message.file_name] = message.content;
+                    ensureDoc(message.file_name, message.content || "");
                     if (message.file_name === activeFile) {
                         // Only update editor if the change wasn't local & content differs
                         if (codeEditor.getValue() !== message.content) {
@@ -322,9 +533,41 @@ function handleWebSocketMessage(event) {
                 }
                 break;
 
+            case "crdt-change":
+                if (message.file_name) {
+                    const decodedChanges = message.changes || [];
+                    const beforeText = getDocText(message.file_name) || "";
+                    console.log("[crdt-change] incoming", {
+                        file: message.file_name,
+                        changeCount: decodedChanges.length,
+                        beforeLength: beforeText.length,
+                    });
+                    applyRemoteChanges(message.file_name, decodedChanges);
+                    const afterText = getDocText(message.file_name) || "";
+                    console.log("[crdt-change] applied", {
+                        file: message.file_name,
+                        afterLength: afterText.length,
+                        deltaLength: afterText.length - beforeText.length,
+                        diff: getDiffSummary(beforeText, afterText),
+                    });
+                    if (message.file_name === activeFile) {
+                        const latest = getDocText(activeFile);
+                        if (latest !== null && codeEditor.getValue() !== latest) {
+                            const cursor = codeEditor.getCursor();
+                            isApplyingRemote = true;
+                            codeEditor.setValue(latest);
+                            isApplyingRemote = false;
+                            try { codeEditor.setCursor(cursor); } catch (e) { /* ignore */ }
+                            updateEditorHeader(activeFile);
+                        }
+                    }
+                }
+                break;
+
             case "file-create":
                 if (!files.hasOwnProperty(message.file_name)) {
                     files[message.file_name] = "";
+                    ensureDoc(message.file_name, "");
                     updateFileListUI();
                 }
                 break;
@@ -332,6 +575,7 @@ function handleWebSocketMessage(event) {
             case "file-delete":
                 if (files.hasOwnProperty(message.file_name)) {
                     delete files[message.file_name];
+                    delete automergeDocs[message.file_name];
                     updateFileListUI();
                 }
                 break;
@@ -340,6 +584,10 @@ function handleWebSocketMessage(event) {
                 if (files.hasOwnProperty(message.old_name) && !files.hasOwnProperty(message.new_name)) {
                     files[message.new_name] = files[message.old_name];
                     delete files[message.old_name];
+                    if (automergeDocs[message.old_name]) {
+                        automergeDocs[message.new_name] = automergeDocs[message.old_name];
+                        delete automergeDocs[message.old_name];
+                    }
                     if (activeFile === message.old_name) {
                         activeFile = message.new_name;
                     }
@@ -432,6 +680,7 @@ function createFile() {
 
     // Optimistically update UI
     files[fileName] = ""; // Add locally
+    ensureDoc(fileName, "");
     updateFileListUI();
     loadFile(fileName); // Load the new empty file
     newFileNameInput.value = ""; // Clear input
@@ -466,6 +715,10 @@ function renameFile(oldFileName) {
     // Optimistically update UI
     files[trimmedNewName] = files[oldFileName];
     delete files[oldFileName];
+    if (automergeDocs[oldFileName]) {
+        automergeDocs[trimmedNewName] = automergeDocs[oldFileName];
+        delete automergeDocs[oldFileName];
+    }
     if (activeFile === oldFileName) {
         activeFile = trimmedNewName; // Update active file reference if it was renamed
     }
@@ -487,6 +740,7 @@ function deleteFile(fileName) {
         // Optimistically update UI
         const wasActive = activeFile === fileName;
         delete files[fileName];
+        delete automergeDocs[fileName];
         updateFileListUI(); // Re-renders list, handles loading next file if needed
 
         // Send message to server
@@ -510,6 +764,7 @@ if (webSocket) {
     webSocket.onopen = () => {
         showNotification("Connected to project!", "success");
         // Connection is open, server should send initial state (files, users, access)
+        flushPendingWsMessages();
     };
     webSocket.onclose = (event) => {
         showNotification("Connection lost. Please refresh.", "error");
@@ -527,28 +782,66 @@ if (webSocket) {
 codeEditor.on("change", (instance, changeObj) => {
     console.log("Editor change detected:", changeObj, instance);
     // Ignore changes triggered programmatically (setValue) or in view mode
-    if (changeObj.origin === "setValue" || userMode === 'view') {
+    if (changeObj.origin === "setValue" || userMode === 'view' || isApplyingRemote) {
         return;
     }
 
     const content = instance.getValue();
-    // Update local state immediately for responsiveness
-    if (activeFile && files.hasOwnProperty(activeFile)) {
-        files[activeFile] = content;
-    }
 
     // Update line count display on change
     updateEditorHeader(activeFile);
 
 
-    // Send update to server (debouncing could be added here for performance)
+    // Send CRDT change to server (debouncing could be added here for performance)
     if (activeFile) {
-        sendWebSocketMessage({
-            type: "file-update",
-            file_name: activeFile,
-            content: content,
-            // timestamp: Date.now() // Optional: for potential conflict resolution
+        const oldDoc = ensureDoc(activeFile, files[activeFile] || "");
+        const start = codeEditor.indexFromPos(changeObj.from);
+        const end = codeEditor.indexFromPos(changeObj.to);
+        const insertText = changeObj.text.join("\n");
+        const newDoc = Automerge.change(oldDoc, d => {
+            if (!d.text) {
+                d.text = new Automerge.Text();
+            }
+            if (end > start) {
+                d.text.deleteAt(start, end - start);
+            }
+            if (insertText.length > 0) {
+                d.text.insertAt(start, ...insertText.split(""));
+            }
         });
+        automergeDocs[activeFile] = newDoc;
+        const changes = Automerge.getChanges(oldDoc, newDoc);
+        console.log("Old content length:", oldDoc.text ? oldDoc.text.length : 0);
+        console.log("New content length:", newDoc.text ? newDoc.text.length : 0);
+        console.log("Generated CRDT changes:", changes);
+        if (supportsBinaryChanges) {
+            const encodedChanges = changes
+                .map(normalizeChangeBytes)
+                .filter(changeBytes => changeBytes && changeBytes.length > 0)
+                .map(bytesToBase64);
+            console.log("Encoded CRDT changes (base64):", encodedChanges);
+            console.log("Encoded CRDT changes (base64) length:", encodedChanges.length);
+
+            if (encodedChanges.length > 0) {
+                sendWebSocketMessage({
+                    type: "crdt-change",
+                    file_name: activeFile,
+                    changes: encodedChanges,
+                    changes_format: "binary",
+                });
+            }
+        } else if (changes.length > 0) {
+            sendWebSocketMessage({
+                type: "crdt-change",
+                file_name: activeFile,
+                changes: changes,
+                changes_format: "json",
+            });
+        }
+
+        if (files.hasOwnProperty(activeFile)) {
+            files[activeFile] = content;
+        }
     }
 });
 

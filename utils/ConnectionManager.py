@@ -27,8 +27,10 @@ class ConnectionManager:
                 self.project_connected_users[project_id] = [[websocket, username]]
                 await self.file_manager.init_project_files(project_id, session)
                 await self.send_project_files(project_id, websocket)
+                await self.send_project_crdt(project_id, websocket)
             else:
                 await self.send_project_files(project_id, websocket)
+                await self.send_project_crdt(project_id, websocket)
                 await self.broadcast(
                     project_id, {"type": "user-joined", "username": username}, username
                 )
@@ -88,6 +90,23 @@ class ConnectionManager:
                 {
                     "name": file["name"],
                     "content": file["text"],
+                }
+            )
+
+        await websocket.send_json(message)
+
+    async def send_project_crdt(self, project_id: UUID, websocket: WebSocket):
+        message = {"type": "crdt-init", "files": []}
+        files = self.file_manager.project_data.get(project_id)
+        if not files:
+            await websocket.send_json(message)
+            return
+        for file in files:
+            message["files"].append(
+                {
+                    "file_name": file.get("name"),
+                    "changes": file.get("crdt_changes") or [],
+                    "changes_format": file.get("crdt_format"),
                 }
             )
 

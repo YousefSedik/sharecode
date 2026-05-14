@@ -24,6 +24,8 @@ class FileManager:
                     "name": file.name,
                     "text": file.text,
                     "id": file.id,
+                    "crdt_changes": [],
+                    "crdt_format": None,
                 }
             )
         print("Initialized project files:", files)
@@ -105,7 +107,14 @@ class FileManager:
 
     async def create_file(self, project_id: UUID, file_name: str, file_content: str):
         files = self.project_data.get(project_id)
-        files.append({"name": file_name, "text": file_content})
+        files.append(
+            {
+                "name": file_name,
+                "text": file_content,
+                "crdt_changes": [],
+                "crdt_format": None,
+            }
+        )
 
     async def rename_file(self, project_id: UUID, old_name: str, new_name: str):
         files = self.project_data.get(project_id)
@@ -120,3 +129,31 @@ class FileManager:
             if file["name"] == file_name:
                 files.remove(file)
                 break
+
+    def get_file_entry(self, project_id: UUID, file_name: str):
+        files = self.project_data.get(project_id)
+        if not files:
+            return None
+        for file in files:
+            if file.get("name") == file_name:
+                return file
+        return None
+
+    def append_crdt_changes(self, project_id: UUID, file_name: str, changes, changes_format=None):
+        file_entry = self.get_file_entry(project_id, file_name)
+        if not file_entry:
+            return
+        if file_entry.get("crdt_changes") is None:
+            file_entry["crdt_changes"] = []
+        if changes:
+            file_entry["crdt_changes"].extend(changes)
+        if changes_format:
+            file_entry["crdt_format"] = changes_format
+
+    def set_crdt_changes_if_empty(self, project_id: UUID, file_name: str, changes, changes_format=None):
+        file_entry = self.get_file_entry(project_id, file_name)
+        if not file_entry:
+            return
+        if not file_entry.get("crdt_changes"):
+            file_entry["crdt_changes"] = list(changes or [])
+            file_entry["crdt_format"] = changes_format
