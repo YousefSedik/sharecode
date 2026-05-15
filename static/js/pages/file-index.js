@@ -537,19 +537,10 @@ function handleWebSocketMessage(event) {
                 if (message.file_name) {
                     const decodedChanges = message.changes || [];
                     const beforeText = getDocText(message.file_name) || "";
-                    console.log("[crdt-change] incoming", {
-                        file: message.file_name,
-                        changeCount: decodedChanges.length,
-                        beforeLength: beforeText.length,
-                    });
+         
                     applyRemoteChanges(message.file_name, decodedChanges);
                     const afterText = getDocText(message.file_name) || "";
-                    console.log("[crdt-change] applied", {
-                        file: message.file_name,
-                        afterLength: afterText.length,
-                        deltaLength: afterText.length - beforeText.length,
-                        diff: getDiffSummary(beforeText, afterText),
-                    });
+
                     if (message.file_name === activeFile) {
                         const latest = getDocText(activeFile);
                         if (latest !== null && codeEditor.getValue() !== latest) {
@@ -780,7 +771,6 @@ if (webSocket) {
 
 // CodeMirror Events
 codeEditor.on("change", (instance, changeObj) => {
-    console.log("Editor change detected:", changeObj, instance);
     // Ignore changes triggered programmatically (setValue) or in view mode
     if (changeObj.origin === "setValue" || userMode === 'view' || isApplyingRemote) {
         return;
@@ -796,8 +786,9 @@ codeEditor.on("change", (instance, changeObj) => {
     if (activeFile) {
         const oldDoc = ensureDoc(activeFile, files[activeFile] || "");
         const start = codeEditor.indexFromPos(changeObj.from);
-        const end = codeEditor.indexFromPos(changeObj.to);
-        const insertText = changeObj.text.join("\n");
+        const removedText = (changeObj.removed || []).join("\n");
+        const end = start + removedText.length;
+        const insertText = (changeObj.text || []).join("\n");
         const newDoc = Automerge.change(oldDoc, d => {
             if (!d.text) {
                 d.text = new Automerge.Text();
@@ -811,17 +802,12 @@ codeEditor.on("change", (instance, changeObj) => {
         });
         automergeDocs[activeFile] = newDoc;
         const changes = Automerge.getChanges(oldDoc, newDoc);
-        console.log("Old content length:", oldDoc.text ? oldDoc.text.length : 0);
-        console.log("New content length:", newDoc.text ? newDoc.text.length : 0);
-        console.log("Generated CRDT changes:", changes);
         if (supportsBinaryChanges) {
             const encodedChanges = changes
                 .map(normalizeChangeBytes)
                 .filter(changeBytes => changeBytes && changeBytes.length > 0)
                 .map(bytesToBase64);
-            console.log("Encoded CRDT changes (base64):", encodedChanges);
-            console.log("Encoded CRDT changes (base64) length:", encodedChanges.length);
-
+     
             if (encodedChanges.length > 0) {
                 sendWebSocketMessage({
                     type: "crdt-change",

@@ -79,7 +79,6 @@ function getProjectId() {
                 document.getElementById("updatedAt").textContent = formatDate(project.updated_at);
 
                 // Set access level with appropriate styling
-                console.log(project.access_type);
                 const accessLevel = document.getElementById("accessLevelBadge");
                 if (project.access_type === "Read/Write") {
                     accessLevel.textContent = "Full Access";
